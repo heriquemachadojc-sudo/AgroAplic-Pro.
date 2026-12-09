@@ -41,16 +41,46 @@ adb install "$1"
 adb install "$2"
 adb shell pm path com.agroaplic.pro | grep -q '^package:'
 adb shell pm path com.agroaplic.pro.teste | grep -q '^package:'
-adb shell am start -W -n com.agroaplic.pro/com.agroaplic.pro.MainActivity | grep -q 'Status: ok'
-adb shell am start -W -n com.agroaplic.pro.teste/com.agroaplic.pro.MainActivity | grep -q 'Status: ok'
+adb shell am start -W -n com.agroaplic.pro/com.agroaplic.pro.MainActivity | tee "${RUNNER_TEMP:-/tmp}/launch-original.txt"
+grep -q 'Status: ok' "${RUNNER_TEMP:-/tmp}/launch-original.txt"
+adb shell am start -W -n com.agroaplic.pro.teste/com.agroaplic.pro.MainActivity | tee "${RUNNER_TEMP:-/tmp}/launch-teste.txt"
+grep -q 'Status: ok' "${RUNNER_TEMP:-/tmp}/launch-teste.txt"
 for _ in $(seq 1 15); do
+  pid="$(adb shell pidof com.agroaplic.pro.teste | tr -d '\r' || true)"
+  if [[ "$pid" =~ ^[0-9]+$ ]] && adb forward tcp:9222 "localabstract:webview_devtools_remote_$pid" >/dev/null 2>&1 &&
+     curl -fsS --max-time 2 http://127.0.0.1:9222/json/list > "${RUNNER_TEMP:-/tmp}/agro-cdp.json" &&
+     node --input-type=module - "${RUNNER_TEMP:-/tmp}/agro-cdp.json" <<'JS'
+import fs from "node:fs";
+const pages=JSON.parse(fs.readFileSync(process.argv[2],"utf-8"));
+const page=pages.find(x=>x.webSocketDebuggerUrl);
+if(!page)process.exit(1);
+const client=new WebSocket(page.webSocketDebuggerUrl);
+const timer=setTimeout(()=>process.exit(1),5000);
+client.addEventListener("open",()=>client.send(JSON.stringify({id:1,method:"Runtime.evaluate",params:{expression:"JSON.stringify({url:location.href,title:document.title,home:document.querySelector('main h1')?.textContent||'',nav:document.querySelectorAll('nav button').length})",returnByValue:true}})));
+client.addEventListener("error",()=>process.exit(1));
+client.addEventListener("message",e=>{
+  const data=JSON.parse(String(e.data));
+  if(data.id!==1)return;
+  clearTimeout(timer);client.close();
+  const value=data.result?.result?.value;
+  if(!value){console.error(data);process.exit(1)}
+  const ui=JSON.parse(value); console.log(ui);
+  process.exit(ui.home.includes("operador!")&&ui.nav===5?0:1);
+});
+JS
+  then
+    echo 'PASS: original and test both installed; Android WebView rendered the home screen and all five menu buttons.'
+    exit 0
+  fi
   if adb shell uiautomator dump /sdcard/agro-smoke.xml >/dev/null 2>&1 &&
      adb pull /sdcard/agro-smoke.xml "${RUNNER_TEMP:-/tmp}/agro-smoke.xml" >/dev/null 2>&1 &&
-     grep -q 'Olá, operador!' "${RUNNER_TEMP:-/tmp}/agro-smoke.xml"; then
+     grep -q 'operador!' "${RUNNER_TEMP:-/tmp}/agro-smoke.xml"; then
     echo 'PASS: original and test both installed; Android WebView rendered the test home screen.'
     exit 0
   fi
   sleep 2
 done
 echo 'The test home screen did not appear in Android.' >&2
+head -c 8000 "${RUNNER_TEMP:-/tmp}/agro-smoke.xml" 2>/dev/null || true
+adb logcat -d -t 900 | grep -E 'chromium|com\.agroaplic|FATAL EXCEPTION' | tail -100 || true
 exit 1
