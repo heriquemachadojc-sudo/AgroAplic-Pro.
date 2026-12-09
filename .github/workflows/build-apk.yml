@@ -20,20 +20,13 @@ jobs:
       - name: Build and verify package IDs
         run: |
           set -euo pipefail
-          gradle assembleDebug assembleRelease
-          mkdir -p "$RUNNER_TEMP/original" "$RUNNER_TEMP/agro-build"
+          gradle assembleDebug
+          mkdir -p "$RUNNER_TEMP/original"
           git archive b6c9baf0b3ddbf267ed409eb15f7b3bdf9b126b9 | tar -x -C "$RUNNER_TEMP/original"
           gradle -p "$RUNNER_TEMP/original" assembleDebug
           tools="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)"
-          "$tools" dump badging app/build/outputs/apk/release/app-release-unsigned.apk | grep -E "package: name='com.agroaplic.pro.teste'|application-label:|sdkVersion:"
+          "$tools" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -E "package: name='com.agroaplic.pro.teste'|application-label:|sdkVersion:"
           "$tools" dump badging "$RUNNER_TEMP/original/app/build/outputs/apk/debug/app-debug.apk" | grep -F "package: name='com.agroaplic.pro'"
-          cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/agro-build/"
-          cp "$(dirname "$tools")/lib/apksigner.jar" "$RUNNER_TEMP/agro-build/"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: AgroAplic-Pro-Teste-unsigned
-          path: ${{ runner.temp }}/agro-build/*
-          retention-days: 3
       - name: Browser regression tests
         run: |
           npm install --prefix "$RUNNER_TEMP/agro-node" --no-audit --no-fund playwright@1.54.2
@@ -48,3 +41,17 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Android install and screen check
         run: bash tests/android-smoke.sh "$RUNNER_TEMP/original/app/build/outputs/apk/debug/app-debug.apk" app/build/outputs/apk/debug/app-debug.apk
+      - name: Build the unsigned release
+        run: gradle assembleRelease
+      - name: Stage the release and SDK signer
+        run: |
+          mkdir -p "$RUNNER_TEMP/agro-build"
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/agro-build/"
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner.jar -type f | sort -V | tail -1)"
+          test -s "$signer"
+          cp "$signer" "$RUNNER_TEMP/agro-build/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AgroAplic-Pro-Teste-unsigned
+          path: ${{ runner.temp }}/agro-build/*
+          retention-days: 3
