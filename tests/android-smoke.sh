@@ -7,7 +7,13 @@ if ! ldconfig -p | grep -F libpulse.so.0 >/dev/null; then
   sudo apt-get install -y --no-install-recommends libpulse0
 fi
 sdkmanager --install 'system-images;android-35;google_apis;x86_64' 'emulator' 'platform-tools'
-printf 'no\n' | avdmanager create avd --force --name agroSmoke --package 'system-images;android-35;google_apis;x86_64'
+unset ANDROID_SDK_HOME
+export ANDROID_USER_HOME="${RUNNER_TEMP:-/tmp}/agro-user"
+export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+printf 'no\n' | avdmanager create avd --force --name agroSmoke --device pixel_6 --path "$ANDROID_AVD_HOME/agroSmoke.avd" --package 'system-images;android-35;google_apis;x86_64'
+emulator -list-avds | grep -Fx agroSmoke
 log="${RUNNER_TEMP:-/tmp}/agro-emulator.log"
 emulator -version
 emulator -accel-check
