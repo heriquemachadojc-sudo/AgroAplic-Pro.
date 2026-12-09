@@ -4,11 +4,22 @@ export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/c
 [[ -r /dev/kvm ]]
 sdkmanager --install 'system-images;android-35;google_apis;x86_64' 'emulator' 'platform-tools'
 printf 'no\n' | avdmanager create avd --force --name agroSmoke --package 'system-images;android-35;google_apis;x86_64'
-emulator -avd agroSmoke -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect > "${RUNNER_TEMP:-/tmp}/agro-emulator.log" 2>&1 &
+log="${RUNNER_TEMP:-/tmp}/agro-emulator.log"
+emulator -version
+emulator -accel-check
+adb start-server
+emulator -avd agroSmoke -port 5554 -no-window -no-snapshot -noaudio -no-boot-anim \
+  -gpu swiftshader_indirect -camera-back none -camera-front none -cores 2 -memory 2048 > "$log" 2>&1 &
 emulator_pid=$!
-trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
-timeout 90 adb wait-for-device
-for _ in $(seq 1 80); do
+cleanup(){
+  code=$?
+  if [[ "$code" != 0 ]]; then tail -160 "$log"; adb devices -l; fi
+  kill "$emulator_pid" 2>/dev/null || true
+}
+trap cleanup EXIT
+export ANDROID_SERIAL=emulator-5554
+for _ in $(seq 1 100); do
+  kill -0 "$emulator_pid" 2>/dev/null || { echo "Emulator exited before boot"; exit 1; }
   if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
   sleep 3
 done
