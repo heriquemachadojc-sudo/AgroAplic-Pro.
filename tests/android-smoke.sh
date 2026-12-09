@@ -2,6 +2,10 @@
 set -euo pipefail
 export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 [[ -r /dev/kvm ]]
+if ! ldconfig -p | grep -F libpulse.so.0 >/dev/null; then
+  sudo apt-get update -qq
+  sudo apt-get install -y --no-install-recommends libpulse0
+fi
 sdkmanager --install 'system-images;android-35;google_apis;x86_64' 'emulator' 'platform-tools'
 printf 'no\n' | avdmanager create avd --force --name agroSmoke --package 'system-images;android-35;google_apis;x86_64'
 log="${RUNNER_TEMP:-/tmp}/agro-emulator.log"
