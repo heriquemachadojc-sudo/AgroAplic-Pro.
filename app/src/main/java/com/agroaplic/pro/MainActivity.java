@@ -10,7 +10,22 @@ public class MainActivity extends Activity {
  WebView web;
  GeolocationPermissions.Callback pending; String origin;
  @Override public void onCreate(Bundle b){super.onCreate(b);
- web=new WebView(this);setContentView(web);
+ web=new WebView(this);
+ android.widget.FrameLayout root=new android.widget.FrameLayout(this);
+ root.setBackgroundColor(0xff17382a);
+ root.addView(web,new android.widget.FrameLayout.LayoutParams(-1,-1));
+ getWindow().setStatusBarColor(0xff17382a);
+ getWindow().setNavigationBarColor(0xff17382a);
+ if(android.os.Build.VERSION.SDK_INT>=30){
+ getWindow().setDecorFitsSystemWindows(false);
+ root.setOnApplyWindowInsetsListener((v,insets)->{
+ android.graphics.Insets bars=insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+ android.graphics.Insets ime=insets.getInsets(android.view.WindowInsets.Type.ime());
+ v.setPadding(bars.left,bars.top,bars.right,Math.max(bars.bottom,ime.bottom));
+ return android.view.WindowInsets.CONSUMED;
+ });
+ }else{root.setFitsSystemWindows(true);}
+ setContentView(root);root.requestApplyInsets();
  WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setGeolocationEnabled(true);
  web.setWebViewClient(new WebViewClient());
  web.setWebChromeClient(new WebChromeClient(){
