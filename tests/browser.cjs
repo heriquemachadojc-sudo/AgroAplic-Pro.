@@ -31,7 +31,7 @@ const server=http.createServer((req,res)=>{
     const local=async()=>JSON.parse(await page.evaluate(()=>localStorage.agropro));
     const fill=async(id,value)=>page.locator('#'+id).fill(String(value));
     const click=async(name)=>page.getByRole('button',{name,exact:true}).click();
-    const status=async(value)=>page.waitForFunction(s=>document.querySelector('#loc')?.textContent.includes(s),value);
+    const status=async(value)=>page.locator('#loc').filter({hasText:value}).waitFor();
     await page.goto('http://127.0.0.1:'+server.address().port);
     const nav=await page.locator('nav').evaluate(n=>[n.scrollWidth,n.clientWidth,n.getBoundingClientRect().bottom,innerHeight]);
     assert.equal(nav[0],nav[1]);assert.equal(nav[2],nav[3]);
@@ -83,7 +83,8 @@ const server=http.createServer((req,res)=>{
     assert.deepEqual(JSON.parse(fs.readFileSync(await dl.path(),'utf8')),seed);
     await page.evaluate(()=>localStorage.removeItem('agropro'));await page.reload();await click('⚙ Ajustes');
     await page.locator('input[type=file]').setInputFiles({name:'teste.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(seed))});
-    await page.waitForFunction(()=>!!localStorage.agropro);
+    await page.getByText('Restaurar backup (substitui dados locais)',{exact:true}).waitFor();
+    for(let i=0;i<30&&!(await page.evaluate(()=>localStorage.agropro));i++)await new Promise(r=>setTimeout(r,100));
     assert.deepEqual(await local(),seed);assert.deepEqual(err,[]);
     console.log('PASS: navegação 320px, seleção de talhão/cidade/GPS, falha offline, edição, operação retroativa e restauração completa.');
   } finally {await browser.close();server.close()}
